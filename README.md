@@ -9,6 +9,8 @@ Spiele und Helfer fürs Handy: https://halzlkarl-coder.github.io/
 | Schlag den Papa | https://halzlkarl-coder.github.io/schlag-den-papa/ |
 | Auto-Heft | https://halzlkarl-coder.github.io/auto-heft/ |
 | Beat-Maschine | https://halzlkarl-coder.github.io/beat-maschine/ |
+| Daheim (mit Familienkonto) | https://halzlkarl-coder.github.io/daheim/ |
 | Darts Spiele | https://halzlkarl-coder.github.io/Darts/ |
 
 Ohne Anmeldung, nach dem ersten Öffnen auch offline nutzbar. Alle Daten bleiben auf dem jeweiligen Gerät.
+Ausnahme ist „Daheim“: Dort liegen die Daten in einer eigenen Datenbank der Familie, Zugang nur mit Einladung.
