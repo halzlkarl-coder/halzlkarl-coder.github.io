@@ -1,5 +1,5 @@
 /* Offline-Speicher: Netz zuerst (immer aktuell), ohne oder bei langsamem Netz aus dem Speicher */
-const P='hk-daheim-',C=P+'3a3e610376',F=["./", "./bricolage-500.woff2", "./bricolage-700.woff2", "./bricolage-800.woff2", "./datenbank.sql", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json"];
+const P='hk-daheim-',C=P+'d5dfabaa06',F=["./", "./bricolage-500.woff2", "./bricolage-700.woff2", "./bricolage-800.woff2", "./datenbank.sql", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json"];
 const laden=async()=>{const c=await caches.open(C);await Promise.all(F.map(async u=>{if(!await c.match(u)){const r=await fetch(new Request(u,{cache:'reload'}));if(!r.ok)throw Error(u);await c.put(u,r)}}))};
 self.addEventListener('install',e=>e.waitUntil(laden().then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(P)&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
@@ -8,3 +8,8 @@ self.addEventListener('fetch',e=>{const q=e.request;if(q.method!=='GET'||new URL
   const alt=async()=>{const c=await caches.open(C);return await c.match(q,{ignoreSearch:true})||(q.mode==='navigate'?c.match('./index.html'):undefined)};
   e.respondWith((async()=>{try{return await Promise.race([netz,new Promise((_,no)=>setTimeout(()=>no(Error('langsam')),3500))])}catch(x){return await alt()||netz}})());
   if(q.mode==='navigate')e.waitUntil(netz.then(laden).catch(()=>{}))});
+/* Benachrichtigungen */
+self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(x){}
+  e.waitUntil(self.registration.showNotification(d.t||'Daheim',{body:d.b||'Es gibt etwas Neues.',icon:'./icon-192.png',tag:'d'+Date.now(),data:{g:d.g||''},lang:'de'}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();const g=(e.notification.data||{}).g||'';
+  e.waitUntil((async()=>{for(const c of await self.clients.matchAll({type:'window',includeUncontrolled:true}))if(new URL(c.url).pathname.startsWith(new URL(self.registration.scope).pathname)){c.postMessage({tab:g});return c.focus()}return self.clients.openWindow('./index.html'+(g?'#t='+g:''))})())});
