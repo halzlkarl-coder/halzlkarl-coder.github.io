@@ -12,6 +12,7 @@ Spiele und Helfer fürs Handy: https://halzlkarl-coder.github.io/
 | Daheim (mit Familienkonto) | https://halzlkarl-coder.github.io/daheim/ |
 | Florianirunde | https://halzlkarl-coder.github.io/florianirunde/ |
 | Sammelrunde | https://halzlkarl-coder.github.io/sammelrunde/ |
+| Rebenheft | https://halzlkarl-coder.github.io/rebenheft/ |
 | Darts Spiele | https://halzlkarl-coder.github.io/Darts/ |
 
 Ohne Anmeldung, nach dem ersten Öffnen auch offline nutzbar. Alle Daten bleiben auf dem jeweiligen Gerät.
