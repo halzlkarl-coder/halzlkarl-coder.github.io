@@ -1,5 +1,5 @@
 /* Offline-Speicher: Netz zuerst (immer aktuell), ohne oder bei langsamem Netz aus dem Speicher */
-const P='hk-schlag-den-papa-',C=P+'f5c2014685',F=["./", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json", "./r500.woff2", "./r700.woff2", "./r900.woff2"];
+const P='hk-schlag-den-papa-',C=P+'a2e923e077',F=["./", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json", "./r500.woff2", "./r700.woff2", "./r900.woff2"];
 const laden=async()=>{const c=await caches.open(C);await Promise.all(F.map(async u=>{if(!await c.match(u)){const r=await fetch(new Request(u,{cache:'reload'}));if(!r.ok)throw Error(u);await c.put(u,r)}}))};
 self.addEventListener('install',e=>e.waitUntil(laden().then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(P)&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));

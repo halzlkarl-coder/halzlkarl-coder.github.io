@@ -43,7 +43,7 @@ async function einspielen(f){let j;try{j=JSON.parse(await f.text())}catch(e){thr
   if(!await fenster('Sicherung einspielen?','Alles, was jetzt in dieser App steht, wird durch die Sicherung ersetzt.',[['Einspielen',()=>1,1],['Abbrechen',()=>0]]))return false;
   const t=(await base()).transaction(['docs','bilder'],'readwrite'),o=t.objectStore('docs'),b=t.objectStore('bilder');o.clear();b.clear();for(const k in j.docs)o.put(j.docs[k],k);for(const[k,v]of B)b.put(v,k);
   await new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(Error('Speichern hat nicht geklappt.'))});for(const s of subs)s.f(await emit(s.c));return true}
-window.Lokal={sichern,einspielen,letzte:()=>{try{return+localStorage.getItem(APP+'-sicherung')||0}catch(e){return 0}},
+window.Lokal={blob:async id=>{const v=await tx('bilder','readonly',o=>rq(o.get(id)));return v?new Blob([v.d],{type:v.t}):null},sichern,einspielen,letzte:()=>{try{return+localStorage.getItem(APP+'-sicherung')||0}catch(e){return 0}},
   bilder:el=>el.querySelectorAll('img[data-id]').forEach(async i=>{i.src=await bild(i.dataset.id)}),zurueck:()=>{const d=[...document.querySelectorAll('dialog[open]')].pop();if(d){d.close();return true}return false}};
 window.claude={use:async n=>({db,downloads:{save:o=>datei(o.filename,o.data)},assets})[n]||null};
 if(A)return;
