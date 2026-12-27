@@ -1,0 +1,38 @@
+{
+ "id": "./",
+ "name": "Sammelrunde",
+ "short_name": "Sammelrunde",
+ "description": "Haussammlung: Gassen, Namen, Beträge und Unterschriften, mit Abrechnung für den Kassier.",
+ "lang": "de",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#17302c",
+ "theme_color": "#17302c",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
