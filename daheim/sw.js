@@ -1,5 +1,5 @@
 /* Offline-Speicher: Netz zuerst (immer aktuell), ohne oder bei langsamem Netz aus dem Speicher */
-const P='hk-daheim-',C=P+'d5dfabaa06',F=["./", "./bricolage-500.woff2", "./bricolage-700.woff2", "./bricolage-800.woff2", "./datenbank.sql", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json"];
+const P='hk-daheim-',C=P+'c581781a73',F=["./", "./bricolage-500.woff2", "./bricolage-700.woff2", "./bricolage-800.woff2", "./datenbank.sql", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./index.html", "./lokal.js", "./manifest.json"];
 const laden=async()=>{const c=await caches.open(C);await Promise.all(F.map(async u=>{if(!await c.match(u)){const r=await fetch(new Request(u,{cache:'reload'}));if(!r.ok)throw Error(u);await c.put(u,r)}}))};
 self.addEventListener('install',e=>e.waitUntil(laden().then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(P)&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
