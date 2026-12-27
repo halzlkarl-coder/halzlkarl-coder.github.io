@@ -10,6 +10,7 @@ Spiele und Helfer fürs Handy: https://halzlkarl-coder.github.io/
 | Auto-Heft | https://halzlkarl-coder.github.io/auto-heft/ |
 | Beat-Maschine | https://halzlkarl-coder.github.io/beat-maschine/ |
 | Daheim (mit Familienkonto) | https://halzlkarl-coder.github.io/daheim/ |
+| Florianirunde | https://halzlkarl-coder.github.io/florianirunde/ |
 | Sammelrunde | https://halzlkarl-coder.github.io/sammelrunde/ |
 | Darts Spiele | https://halzlkarl-coder.github.io/Darts/ |
 
