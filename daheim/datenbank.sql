@@ -1,4 +1,4 @@
--- Daheim, Datenbank Version 3. Im SQL Editor ausführen. Nochmal ausführen schadet nicht, alle Daten bleiben.
+-- Daheim, Datenbank Version 4. Im SQL Editor ausführen. Nochmal ausführen schadet nicht, alle Daten bleiben.
 -- Alle Tabellen liegen in einem eigenen Bereich, der von außen nicht erreichbar ist.
 -- Der einzige Zugang ist die Funktion public.daheim, und die prüft jedes Recht.
 create schema if not exists extensions;
@@ -25,6 +25,8 @@ create table if not exists fam.schein(aud text primary key, jwt text not null, b
 create table if not exists fam.abo(id text primary key, sitzung text not null references fam.sitzung(hash) on delete cascade, konto text not null references fam.konto on delete cascade,
   ziel text not null unique, p256 bytea not null, auth bytea not null, status int, am timestamptz not null default now());
 create table if not exists fam.wecken(id bigint generated always as identity primary key, abo text not null references fam.abo on delete cascade, daten text not null, am timestamptz not null default now());
+create table if not exists fam.erinnert(tag date primary key);
+alter table fam.erinnert enable row level security;
 alter table fam.schluessel enable row level security;
 alter table fam.schein enable row level security;
 alter table fam.abo enable row level security;
@@ -38,12 +40,12 @@ alter table fam.eintrag enable row level security;
 create or replace function fam.hash(t text) returns text language sql immutable as $$ select encode(sha256(convert_to(t,'UTF8')),'hex') $$;
 create or replace function fam.zufall(n int) returns text language sql volatile as $$ select encode(extensions.gen_random_bytes(n),'hex') $$;
 create or replace function fam.bereich(a text) returns text language sql immutable as $$
-  select case a when 'einkauf' then 'einkauf' when 'wahl' then 'wahl' when 'vorschlag' then 'wahl' when 'plan' then 'plan' when 'gericht' then 'plan' when 'meldung' then 'meldung' end $$;
+  select case a when 'einkauf' then 'einkauf' when 'fav' then 'einkauf' when 'muell' then 'muell' when 'wahl' then 'wahl' when 'vorschlag' then 'wahl' when 'plan' then 'plan' when 'gericht' then 'plan' when 'meldung' then 'meldung' end $$;
 -- 0 = nichts, 1 = nur schauen, 2 = mitmachen, 3 = alles
 create or replace function fam.recht(k fam.konto, b text) returns int language sql stable as $$
   select case when b is null then 0 when k.rolle='chef' then 3 else coalesce((k.rechte->>b)::int,0) end $$;
 create or replace function fam.rechte_ok(r jsonb) returns jsonb language sql immutable as $$
-  select jsonb_object_agg(b, case when r->>b in('0','1','2','3') then (r->>b)::int else 0 end) from unnest(array['einkauf','wahl','plan','meldung']) b $$;
+  select jsonb_object_agg(b, case when r->>b in('0','1','2','3') then (r->>b)::int else 0 end) from unnest(array['einkauf','wahl','plan','muell','meldung']) b $$;
 create or replace function fam.anmelden(kid text) returns text language plpgsql as $$
 declare t text:=fam.zufall(32); begin
   insert into fam.sitzung(hash,konto) values(fam.hash(t),kid); update fam.konto set zuletzt=now(),fehl=0,fehl_bis=null where id=kid; return t; end $$;
@@ -100,6 +102,18 @@ create or replace function fam.melden(k fam.konto, bereich text, nur text, titel
   where c.id<>k.id and (nur is null or c.id=nur) and not c.gesperrt and (c.bis is null or c.bis>now()) and fam.recht(c,bereich)>0 and (select count(*) from fam.wecken)<200 $$;
 insert into fam.schluessel(id,d,pub) select 1,x.d,'\x04'::bytea||fam.n2b(x.q[1])||fam.n2b(x.q[2]) from (select y.d,fam.mal(y.d) q from (select fam.zahl() d offset 0) y offset 0) x where not exists(select 1 from fam.schluessel);
 
+-- Selbstlernende Favoriten: zählt mit, was wie oft auf die Liste kommt
+create or replace function fam.ware(t text) returns text language sql immutable as $$
+  select coalesce(nullif(trim(regexp_replace(regexp_replace(lower(trim(t)),'^[\d.,/½¼]+\s*(?:(?:x|stk|stück|liter|l|ml|dag|kg|g|pkg|packungen|packung|pack|flaschen|flasche|dosen|dose|kisten|kiste|becher|bund|sackerl)(?=[\s.]|$)\.?)?\s*',''),'\s+[\d.,]+\s*(?:x|stk|liter|l|ml|dag|kg|g)?$','')),''),lower(trim(t))) $$;
+create or replace function fam.lerne(t text, a text, tag date) returns void language plpgsql as $$
+declare k text:=fam.ware(t); i text:='fav'||left(md5(fam.ware(t)),20); e fam.eintrag; ab numeric; begin
+  if coalesce(k,'')='' then return; end if;
+  select * into e from fam.eintrag where id=i for update;
+  if e.id is null then insert into fam.eintrag(id,art,daten,von,rev) values(i,'fav',jsonb_build_object('k',k,'t',left(t,80),'a',a,'n',1,'z',tag),'',nextval('fam.rev')); return; end if;
+  ab:=tag-(e.daten->>'z')::date; if ab<1 then return; end if;
+  update fam.eintrag set daten=daten||jsonb_build_object('t',left(t,80),'a',coalesce(a,daten->>'a'),'n',(daten->>'n')::int+1,'z',tag,'iv',round(case when daten->>'iv' is null then ab else .6*(daten->>'iv')::numeric+.4*ab end,1)),rev=nextval('fam.rev'),geaendert=now() where id=i; end $$;
+create or replace function fam.heute() returns date language sql stable as $$ select (now() at time zone 'Europe/Vienna')::date $$;
+
 create or replace function fam.aendern(k fam.konto, o jsonb) returns text language plpgsql as $$
 declare i text:=o->>'id'; a text:=o->>'art'; d jsonb:=coalesce(o->'d','{}'::jsonb); st text:=o->>'st'; e fam.eintrag; r int; w fam.eintrag; eigen boolean; feld text;
 begin
@@ -109,6 +123,10 @@ begin
   select * into e from fam.eintrag where id=i for update;
   if found and e.art<>a then return 'ungültig'; end if;
   if e.id is not null then eigen:=e.von=k.id; end if;
+  if a='fav' then
+    if e.id is null or e.weg or r<2 or not(d-array['fest','aus']='{}'::jsonb) or d='{}'::jsonb then return 'ungültig'; end if;
+    update fam.eintrag set daten=daten||d,rev=nextval('fam.rev'),geaendert=now() where id=i; return null;
+  end if;
   if st is not null then
     if e.id is null or e.weg then return null; end if;
     if st='stimme' and a='vorschlag' then feld:='stimmen'; if r<2 then return 'Du darfst hier nur zuschauen'; end if;
@@ -124,11 +142,11 @@ begin
   d:=d-array['stimmen','antworten','gesehen'];
   if e.id is null then
     if coalesce((o->>'weg')::boolean,false) then return null; end if;
-    if r<3 and a in('wahl','plan','gericht') then return 'Dafür hast du kein Recht'; end if;
+    if r<3 and a in('wahl','plan','gericht','muell') then return 'Dafür hast du kein Recht'; end if;
     if a='vorschlag' then select * into w from fam.eintrag where id=d->>'w'; if w.id is null or w.weg or w.daten?'sieger' then return 'Die Abstimmung ist schon zu Ende'; end if; end if;
     if (select count(*) from fam.eintrag)>20000 then return 'Der Speicher ist voll'; end if;
     insert into fam.eintrag(id,art,daten,von,rev) values(i,a,d,k.id,nextval('fam.rev'));
-    if a='meldung' then perform fam.melden(k,'meldung',null,k.name,d->>'t'); elsif a='wahl' then perform fam.melden(k,'wahl',null,'Neue Abstimmung',k.name||' fragt: '||(d->>'t')); end if; return null;
+    if a='meldung' then perform fam.melden(k,'meldung',null,k.name,d->>'t'); elsif a='wahl' then perform fam.melden(k,'wahl',null,'Neue Abstimmung',k.name||' fragt: '||(d->>'t')); elsif a='einkauf' and d->>'t' is not null then perform fam.lerne(d->>'t',d->>'a',fam.heute()); end if; return null;
   end if;
   -- Abstimmung ändern, abschließen, löschen: nur wer sie erstellt hat (gibt es das Konto nicht mehr: der Chef)
   if a='wahl' and not eigen and not(k.rolle='chef' and not exists(select 1 from fam.konto where id=e.von)) then return 'Das kann nur, wer die Abstimmung erstellt hat'; end if;
@@ -140,14 +158,16 @@ begin
   if a='meldung' then return 'Meldungen kann man nicht ändern'; end if;
   if r<3 and not eigen and not(a='einkauf' and d-'ok'='{}'::jsonb) then return 'Das darf nur, wer es eingetragen hat'; end if;
   if a='vorschlag' then d:=d-'w'; end if;
-  update fam.eintrag set daten=daten||d,rev=nextval('fam.rev'),geaendert=now() where id=i; return null;
+  update fam.eintrag set daten=daten||d,rev=nextval('fam.rev'),geaendert=now() where id=i;
+  if a='einkauf' and d?'a' then update fam.eintrag set daten=daten||jsonb_build_object('a',d->'a'),rev=nextval('fam.rev') where id='fav'||left(md5(fam.ware(coalesce(d->>'t',e.daten->>'t'))),20); end if;
+  return null;
 end $$;
 
 create or replace function public.daheim(was text, p jsonb default '{}') returns jsonb language plpgsql security definer set search_path=fam,extensions,pg_temp as $$
 declare k fam.konto; z fam.konto; v fam.einladung; n text; t text; o jsonb; f text; ab jsonb:='[]'; seit bigint; erg jsonb; hs text;
 begin
   p:=coalesce(p,'{}'); if length(p::text)>400000 then return jsonb_build_object('fehler','Zu viel auf einmal'); end if;
-  if was='status' then return jsonb_build_object('version',3,'fertig',exists(select 1 from fam.konto)); end if;
+  if was='status' then return jsonb_build_object('version',4,'fertig',exists(select 1 from fam.konto)); end if;
 
   if was='einrichten' then
     perform pg_advisory_xact_lock(4711);
@@ -211,8 +231,8 @@ begin
     seit:=coalesce((p->>'seit')::bigint,0);
     select jsonb_build_object('rev',coalesce(max(rev),0),'e',coalesce(jsonb_agg(case when weg then jsonb_build_object('id',id,'weg',true) else jsonb_build_object('id',id,'art',art,'d',daten,'von',von,'am',erstellt) end)
       filter(where rev>seit and fam.recht(k,fam.bereich(art))>0 and not(weg and seit=0)),'[]')) into erg from fam.eintrag;
-    return erg||jsonb_build_object('v',3,'push',(select fam.b64(pub) from fam.schluessel),'wecken',(select count(*) from fam.wecken),'abo',(select jsonb_build_object('status',status) from fam.abo where sitzung=hs limit 1),'ab',ab,'familie',(select name from fam.familie),
-      'ich',jsonb_build_object('id',k.id,'name',k.name,'rolle',k.rolle,'farbe',k.farbe,'bis',k.bis,'rechte',(select jsonb_object_agg(b,fam.recht(k,b)) from unnest(array['einkauf','wahl','plan','meldung']) b)),
+    return erg||jsonb_build_object('v',4,'uhr',to_regclass('cron.job') is not null,'push',(select fam.b64(pub) from fam.schluessel),'wecken',(select count(*) from fam.wecken),'abo',(select jsonb_build_object('status',status) from fam.abo where sitzung=hs limit 1),'ab',ab,'familie',(select name from fam.familie),
+      'ich',jsonb_build_object('id',k.id,'name',k.name,'rolle',k.rolle,'farbe',k.farbe,'bis',k.bis,'rechte',(select jsonb_object_agg(b,fam.recht(k,b)) from unnest(array['einkauf','wahl','plan','muell','meldung']) b)),
       'konten',(select jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'farbe',c.farbe,'rolle',c.rolle)||case when k.rolle='chef' then jsonb_build_object('rechte',c.rechte,'bis',c.bis,'gesperrt',c.gesperrt,'zuletzt',c.zuletzt) else '{}' end order by c.erstellt) from fam.konto c),
       'einl',case when k.rolle='chef' then (select coalesce(jsonb_agg(jsonb_build_object('id',id,'rolle',rolle,'bis',bis,'fuer',konto) order by erstellt),'[]') from fam.einladung where bis>now()) end);
   end if;
@@ -261,9 +281,8 @@ begin
 end $$;
 
 -- Verschickt wartende Benachrichtigungen
-create or replace function public.daheim_klingel(s text) returns jsonb language plpgsql security definer set search_path=fam,extensions,pg_temp set statement_timeout='8s' as $$
+create or replace function fam.senden() returns int language plpgsql set search_path=fam,extensions,pg_temp as $$
 declare w fam.wecken; a fam.abo; st int; aus timestamptz:=clock_timestamp()+interval '4 seconds'; n int:=0; begin
-  if not exists(select 1 from fam.sitzung i join fam.konto c on c.id=i.konto where i.hash=fam.hash(coalesce(s,'')) and not c.gesperrt and (c.bis is null or c.bis>now())) then return jsonb_build_object('fehler','Bitte neu anmelden'); end if;
   delete from fam.wecken where am<now()-interval '2 hours';
   perform http_set_curlopt('CURLOPT_TIMEOUT_MS','2500');
   while clock_timestamp()<aus loop
@@ -274,13 +293,47 @@ declare w fam.wecken; a fam.abo; st int; aus timestamptz:=clock_timestamp()+inte
         http_header('Content-Encoding','aes128gcm'),http_header('TTL','14400'),http_header('Urgency','high')],'application/octet-stream',bytea_to_text(fam.packen(a.p256,a.auth,w.daten)))::http_request);
     exception when others then st:=0; end;
     if st in(404,410) then delete from fam.abo where id=a.id; else update fam.abo set status=st where id=a.id; end if; n:=n+1;
-  end loop;
-  return jsonb_build_object('n',n,'rest',(select count(*) from fam.wecken)); end $$;
+  end loop; return n; end $$;
+create or replace function public.daheim_klingel(s text) returns jsonb language plpgsql security definer set search_path=fam,extensions,pg_temp set statement_timeout='8s' as $$
+declare n int; begin
+  if not exists(select 1 from fam.sitzung i join fam.konto c on c.id=i.konto where i.hash=fam.hash(coalesce(s,'')) and not c.gesperrt and (c.bis is null or c.bis>now())) then return jsonb_build_object('fehler','Bitte neu anmelden'); end if;
+  n:=fam.senden(); return jsonb_build_object('n',n,'rest',(select count(*) from fam.wecken)); end $$;
+
+-- Müllabfuhr: Erinnerung am Vorabend ab 18 Uhr (Wiener Zeit, Sommer wie Winter)
+create or replace function fam.muell_am(d jsonb, tag date) returns boolean language plpgsql immutable as $$
+declare t text:=to_char(tag,'YYYY-MM-DD'); w int; begin
+  if exists(select 1 from jsonb_each_text(coalesce(d->'statt','{}')) x where x.value=t) then return true; end if;
+  if coalesce(d->'statt','{}')?t then return false; end if;
+  if coalesce(d->'tage','[]')?t then return true; end if;
+  w:=coalesce((d->>'w')::int,0); return w>0 and tag>=(d->>'start')::date and (tag-(d->>'start')::date)%(w*7)=0;
+exception when others then return false; end $$;
+create or replace function fam.muell_lauf(jetzt timestamptz default now()) returns int language plpgsql as $$
+declare l timestamp:=jetzt at time zone 'Europe/Vienna'; m date:=l::date+1; n text[]; t text; begin
+  if l::time<'18:00' or l::time>='21:00' or exists(select 1 from fam.erinnert where tag=m) then return 0; end if;
+  select array_agg(left(daten->>'t',30) order by daten->>'t') into n from fam.eintrag where art='muell' and not weg and fam.muell_am(daten,m); if n is null then return 0; end if;
+  insert into fam.erinnert values(m); delete from fam.erinnert where tag<m-30;
+  t:=case when cardinality(n)=1 then n[1] else array_to_string(n[1:cardinality(n)-1],', ')||' und '||n[cardinality(n)] end;
+  insert into fam.wecken(abo,daten) select a.id,json_build_object('t','Morgen: '||t,'b','Bitte heute noch hinausstellen.','g','muell')::text from fam.abo a join fam.konto c on c.id=a.konto
+    where not c.gesperrt and (c.bis is null or c.bis>now()) and fam.recht(c,'muell')>0;
+  return fam.senden(); end $$;
 
 -- Notfall, nur hier im SQL Editor: select fam.neues_passwort('Name','neues Passwort');
 create or replace function fam.neues_passwort(n text, neu text) returns text language plpgsql as $$ begin
   update fam.konto set pw=extensions.crypt(neu,extensions.gen_salt('bf',10)),gesperrt=false,fehl=0,fehl_bis=null where nk=lower(n);
   return case when found then 'Passwort geändert' else 'Diesen Namen gibt es nicht' end; end $$;
+
+-- Bestehende Konten: Mitglieder dürfen bei der Müllabfuhr alles, Gäste nichts
+update fam.konto set rechte=rechte||jsonb_build_object('muell',case when rolle='gast' then 0 else 3 end) where not rechte?'muell';
+update fam.einladung set rechte=rechte||jsonb_build_object('muell',case when rolle='gast' then 0 else 3 end) where not rechte?'muell';
+-- Favoriten aus dem lernen, was schon auf der Liste war
+do $$ declare e record; begin if not exists(select 1 from fam.eintrag where art='fav') then
+  for e in select daten->>'t' t,daten->>'a' a,(erstellt at time zone 'Europe/Vienna')::date g from fam.eintrag where art='einkauf' and daten->>'t' is not null order by erstellt loop perform fam.lerne(e.t,e.a,e.g); end loop; end if; end $$;
+-- Der Wecker läuft abends alle 5 Minuten
+do $$ begin
+  create extension if not exists pg_cron with schema pg_catalog;
+  perform cron.schedule('daheim-muell','*/5 15-19 * * *','select fam.muell_lauf()');
+  perform cron.schedule('daheim-putzen','17 3 * * *','delete from cron.job_run_details where end_time<now()-interval ''3 days''');
+exception when others then raise notice 'Wecker: %',sqlerrm; end $$;
 
 revoke all on all tables in schema fam from public;
 revoke all on all functions in schema fam from public;
@@ -290,4 +343,4 @@ revoke all on function public.daheim_klingel(text) from public;
 grant execute on function public.daheim(text,jsonb) to anon;
 grant execute on function public.daheim_klingel(text) to anon;
 notify pgrst, 'reload schema';
-select 'Fertig! Zurück zur App.' as ergebnis;
+select case when to_regclass('cron.job') is null then 'Fertig, aber der Wecker für die Müllabfuhr fehlt. Bitte Claude Bescheid geben.' else 'Fertig! Zurück zur App.' end as ergebnis;
