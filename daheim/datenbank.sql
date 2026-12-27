@@ -1,4 +1,4 @@
--- Daheim, Datenbank Version 2. Im SQL Editor ausführen. Nochmal ausführen schadet nicht, alle Daten bleiben.
+-- Daheim, Datenbank Version 3. Im SQL Editor ausführen. Nochmal ausführen schadet nicht, alle Daten bleiben.
 -- Alle Tabellen liegen in einem eigenen Bereich, der von außen nicht erreichbar ist.
 -- Der einzige Zugang ist die Funktion public.daheim, und die prüft jedes Recht.
 create schema if not exists extensions;
@@ -130,6 +130,8 @@ begin
     insert into fam.eintrag(id,art,daten,von,rev) values(i,a,d,k.id,nextval('fam.rev'));
     if a='meldung' then perform fam.melden(k,'meldung',null,k.name,d->>'t'); elsif a='wahl' then perform fam.melden(k,'wahl',null,'Neue Abstimmung',k.name||' fragt: '||(d->>'t')); end if; return null;
   end if;
+  -- Abstimmung ändern, abschließen, löschen: nur wer sie erstellt hat (gibt es das Konto nicht mehr: der Chef)
+  if a='wahl' and not eigen and not(k.rolle='chef' and not exists(select 1 from fam.konto where id=e.von)) then return 'Das kann nur, wer die Abstimmung erstellt hat'; end if;
   if o?'weg' then
     if r<3 and not eigen then return 'Das darf nur, wer es eingetragen hat'; end if;
     update fam.eintrag set weg=(o->>'weg')::boolean,rev=nextval('fam.rev'),geaendert=now() where id=i; return null;
@@ -145,7 +147,7 @@ create or replace function public.daheim(was text, p jsonb default '{}') returns
 declare k fam.konto; z fam.konto; v fam.einladung; n text; t text; o jsonb; f text; ab jsonb:='[]'; seit bigint; erg jsonb; hs text;
 begin
   p:=coalesce(p,'{}'); if length(p::text)>400000 then return jsonb_build_object('fehler','Zu viel auf einmal'); end if;
-  if was='status' then return jsonb_build_object('version',2,'fertig',exists(select 1 from fam.konto)); end if;
+  if was='status' then return jsonb_build_object('version',3,'fertig',exists(select 1 from fam.konto)); end if;
 
   if was='einrichten' then
     perform pg_advisory_xact_lock(4711);
@@ -209,7 +211,7 @@ begin
     seit:=coalesce((p->>'seit')::bigint,0);
     select jsonb_build_object('rev',coalesce(max(rev),0),'e',coalesce(jsonb_agg(case when weg then jsonb_build_object('id',id,'weg',true) else jsonb_build_object('id',id,'art',art,'d',daten,'von',von,'am',erstellt) end)
       filter(where rev>seit and fam.recht(k,fam.bereich(art))>0 and not(weg and seit=0)),'[]')) into erg from fam.eintrag;
-    return erg||jsonb_build_object('v',2,'push',(select fam.b64(pub) from fam.schluessel),'wecken',(select count(*) from fam.wecken),'abo',(select jsonb_build_object('status',status) from fam.abo where sitzung=hs limit 1),'ab',ab,'familie',(select name from fam.familie),
+    return erg||jsonb_build_object('v',3,'push',(select fam.b64(pub) from fam.schluessel),'wecken',(select count(*) from fam.wecken),'abo',(select jsonb_build_object('status',status) from fam.abo where sitzung=hs limit 1),'ab',ab,'familie',(select name from fam.familie),
       'ich',jsonb_build_object('id',k.id,'name',k.name,'rolle',k.rolle,'farbe',k.farbe,'bis',k.bis,'rechte',(select jsonb_object_agg(b,fam.recht(k,b)) from unnest(array['einkauf','wahl','plan','meldung']) b)),
       'konten',(select jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'farbe',c.farbe,'rolle',c.rolle)||case when k.rolle='chef' then jsonb_build_object('rechte',c.rechte,'bis',c.bis,'gesperrt',c.gesperrt,'zuletzt',c.zuletzt) else '{}' end order by c.erstellt) from fam.konto c),
       'einl',case when k.rolle='chef' then (select coalesce(jsonb_agg(jsonb_build_object('id',id,'rolle',rolle,'bis',bis,'fuer',konto) order by erstellt),'[]') from fam.einladung where bis>now()) end);
