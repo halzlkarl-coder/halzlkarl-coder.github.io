@@ -35,9 +35,9 @@ main{max-width:1240px;margin:auto;padding:calc(12px + env(safe-area-inset-top,0p
 .scroll{overflow-x:auto;border-radius:12px;background:var(--paper);color:var(--ink);overscroll-behavior-x:contain}
 table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:0;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;height:clamp(38px,5.3vh,54px)}
-.lab{position:sticky;left:0;z-index:2;width:76px;background:var(--paper);text-align:left;padding-left:6px;font-weight:700;line-height:1.05;border-right:2px solid var(--ink)}
+.lab{position:sticky;left:0;z-index:2;background:var(--alt);text-align:left;padding-left:5px;white-space:nowrap;font-weight:700;line-height:1.05;border-right:1px solid var(--mut)}
 .lab small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
-.die{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#fffdf6;color:#1b1b1b;font-weight:800;font-size:17px;box-shadow:inset -2px -3px 0 #dccfb4,0 0 0 1px #a08c72;margin-right:6px}.die.r{color:#c1121f}
+.die{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#fffdf6;color:#1b1b1b;font-weight:800;font-size:17px;box-shadow:inset -2px -3px 0 #dccfb4,0 0 0 1px #a08c72;margin-right:5px}.die.r{color:#c1121f}
 .end{border-right:2px solid var(--ink)}
 .nm{color:#fff;background:var(--c);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
 .k th{height:26px;font-size:14px;color:var(--mut);font-weight:600}
@@ -135,7 +135,7 @@ function render(){
   if(f&&/^\d+_\d+_\d+$/.test(f))sc.querySelector(`[data-v="${f}"]`)?.focus({preventScroll:true});
   if(toRow){toRow=false;const g=S.games[view],t=g?turn(g):-1;if(t>=0)show(t)}}
 function show(i){const sc=app.querySelector('.scroll'),h=sc?.querySelector(`[data-p="${i}"]`);if(!h)return;
-  const L=76,a=h.offsetLeft-L,b=h.offsetLeft+h.offsetWidth-sc.clientWidth;
+  const a=h.offsetLeft,b=h.offsetLeft+h.offsetWidth-sc.clientWidth;
   if(sc.scrollLeft>a||sc.scrollLeft<b)sc.scrollTo({left:a,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 function vGame(){
   let g=view&&S.games[view];
@@ -151,16 +151,16 @@ function vNew(){
   <button class="b" style="width:100%;font-size:21px;min-height:58px" data-a="start"${sel.length?'':' disabled'}>${sel.length?`Spiel starten: ${sel.length} Spieler, ${cols} ${cols===1?'Spalte':'Spalten'}`:'Zuerst Spieler auswählen'}</button></div>`}
 function vSheet(g){
   const t=turn(g),n=g.cols,fin=done(g),b=board(g),top=b[0].t,K=[...Array(n).keys()];
-  const cw=Math.max(36,Math.ceil(72/n)),w=76+cw*n*g.p.length;
-  const each=fn=>g.p.map((_,i)=>K.map(k=>fn(i,k,k===n-1?'end':'')).join('')).join('');
+  const cw=Math.max(36,Math.ceil(72/n)),L=64,w=(L+cw*n)*g.p.length;
+  const each=(lab,fn)=>g.p.map((_,i)=>lab+K.map(k=>fn(i,k,k===n-1?'end':'')).join('')).join('');
   return `<div class="row sp"><h1 style="font-size:26px">${fin?'Spiel beendet':esc(who(g.p[t]).name)+' ist dran'}</h1>
   <div class="row"><button class="g" data-a="undo"${undo.some(u=>u[0]===g.id)?'':' disabled'}>Rückgängig</button><button class="g" data-a="menu">Mehr</button></div></div>
   <div class="rank">${g.p.map((p,i)=>{const q=who(p),x=b.find(y=>y.i===i);return`<button data-a="show" data-v="${i}" class="${i===t?'on':''}" style="--c:${col(q.color)}"><span>${esc(q.name)}</span><b>${x.t}</b><small>${top===0?'':x.t===top?'1.':'−'+(top-x.t)}</small></button>`}).join('')}</div>
-  <div class="scroll"><table style="min-width:${w}px"><thead><tr><th class="lab"${n>1?' rowspan="2"':''}></th>${g.p.map((p,i)=>{const q=who(p);return`<th class="nm end" data-p="${i}" colspan="${n}" style="--c:${col(q.color)}">${esc(q.name)}</th>`}).join('')}</tr>
-  ${n>1?`<tr class="k">${each((i,k,e)=>`<th class="${e}">${k+1}</th>`)}</tr>`:''}</thead>
-  <tbody>${ROWS.map((R,r)=>`<tr class="${r===5||r===9?'cut':''}"><th class="lab" scope="row">${r<6?`<span class="die${r===5||r===3?' r':''}">${R[0]}</span>×${r+1}`:`${R[0]}<small>${g.v[r-6]} / ${g.v[r-6]+g.bonus}</small>`}</th>${each((i,k,e)=>{const v=val(g,i,k,r),key=i+'_'+k+'_'+r;
+  <div class="scroll"><table style="min-width:${w}px"><colgroup>${g.p.map(()=>`<col style="width:${L}px">`+'<col>'.repeat(n)).join('')}</colgroup><thead><tr>${g.p.map((p,i)=>{const q=who(p);return`<th class="nm end" data-p="${i}" colspan="${n+1}" style="--c:${col(q.color)}">${esc(q.name)}</th>`}).join('')}</tr>
+  ${n>1?`<tr class="k">${each('<th class="lab"></th>',(i,k,e)=>`<th class="${e}">${k+1}</th>`)}</tr>`:''}</thead>
+  <tbody>${ROWS.map((R,r)=>`<tr class="${r===5||r===9?'cut':''}">${each(`<th class="lab" scope="row">${r<6?`<span class="die${r===5||r===3?' r':''}">${R[0]}</span>×${r+1}`:`${R[0]}<small>${g.v[r-6]} / ${g.v[r-6]+g.bonus}</small>`}</th>`,(i,k,e)=>{const v=val(g,i,k,r),key=i+'_'+k+'_'+r;
     return`<td class="${e}${i===t&&v==null?' t':''}${v===0?' x':''}${last===key?' last':''}"><button data-a="cell" data-v="${key}" aria-label="${esc(who(g.p[i]).name)}, Spalte ${k+1}, ${R[1]||R[0]}: ${v??'leer'}">${v==null?'':v===0?'–':v+(srv(g,r,v)?'<sup>s</sup>':'')}</button></td>`})}</tr>`).join('')}</tbody>
-  <tfoot><tr><th class="lab">Summe</th>${each((i,k,e)=>`<td class="${e}">${colSum(g,i,k)}</td>`)}</tr></tfoot></table></div>
+  <tfoot><tr>${each('<th class="lab">Summe</th>',(i,k,e)=>`<td class="${e}">${colSum(g,i,k)}</td>`)}</tr></tfoot></table></div>
   <p class="soft" style="margin-top:8px;font-size:15px">Feld antippen zum Eintragen oder Ausbessern. <b>s</b> = serviert, – = gestrichen.</p>
   ${fin?`<div class="row" style="margin-top:12px"><button class="b" data-a="again">Revanche</button><button class="g" data-a="new">Neues Spiel</button></div>`:''}`}
 function stats(id){let n=0,w=0,pts=0,sp=0,best=0,s=0;
